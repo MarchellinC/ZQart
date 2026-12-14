@@ -94,8 +94,15 @@ export default function AdminScreen() {
     finally { setBusy(false); }
   }
   async function remove(id: string) {
-    try { const db = await initializeDatabase(); await productRepository.remove(db, id); await refreshProducts(); void syncNow(); }
-    catch (error) { Alert.alert('Gagal menghapus', error instanceof Error ? error.message : String(error)); }
+    try {
+      const db = await initializeDatabase();
+      await productRepository.remove(db, id);
+      // Perform sync first to ensure remote deletion is processed before reloading
+      await syncNow();
+      await refreshProducts();
+    } catch (error) {
+      Alert.alert('Gagal menghapus', error instanceof Error ? error.message : String(error));
+    }
   }
   return <AdminLayout title="Dashboard toko" subtitle="Kelola katalog dan pantau operasional ZQART." active="products" scrollToTopToken={selected}>
     <View style={styles.content}>
@@ -163,10 +170,21 @@ export default function AdminScreen() {
       }}><Text style={styles.link}>Ubah</Text></Pressable>
       <Pressable onPress={() => setPendingDelete({ id: item.id, name: item.name })}><Text style={styles.delete}>Hapus</Text></Pressable>
     </View>)}
-    <ConfirmDialog visible={pendingDelete !== null} title="Hapus produk?"
-      message={pendingDelete ? `${pendingDelete.name} akan dihapus dari katalog. Tindakan ini tidak dapat dibatalkan.` : ''}
-      confirmLabel="Ya, hapus produk" onCancel={() => setPendingDelete(null)}
-      onConfirm={() => { const item = pendingDelete; setPendingDelete(null); if (item) void remove(item.id); }} />
+    <ConfirmDialog
+        visible={pendingDelete !== null}
+        title="Hapus produk?"
+        message={pendingDelete ? `${pendingDelete.name} akan dihapus dari katalog. Tindakan ini tidak dapat dibatalkan.` : ''}
+        confirmLabel="Ya, hapus produk"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          const item = pendingDelete;
+          setPendingDelete(null);
+          if (item) {
+            await remove(item.id);
+            setSelected((prev) => (prev === item.id ? null : prev));
+          }
+        }}
+      />
     </View>
   </AdminLayout>;
 }
